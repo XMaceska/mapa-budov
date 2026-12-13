@@ -104,7 +104,7 @@ header h1{font-size:15px}
 </head>
 <body>
 <header>
-  <h1>Mapa zaměřených budov</h1><span class="ver" id="verBtn">v1.6</span>
+  <h1>Mapa zaměřených budov</h1><span class="ver" id="verBtn">v1.7</span>
   <span class="sp"></span>
   <span id="sync"><i></i><span id="syncT">Jen lokálně</span></span>
   <button class="pri" id="addBtn">+ Přidat budovu</button>
@@ -205,7 +205,11 @@ header h1{font-size:15px}
 
 <div class="modal" id="mLog"><div class="card">
   <h2>Mapa zaměřených budov · změny</h2>
-  <pre class="log">v1.6 (2026-12-13)
+  <pre class="log">v1.7 (2026-12-13)
+- Okna a bublina s tabulkou atributů se už nezavírají, když při tažení (např. výběru textu nebo v panoramatu) pustíš tlačítko myši mimo ně.
+- Formulář budovy a panorama se zavírají jen tlačítkem (Zrušit, Zavřít) nebo klávesou Esc, takže omylem nepřijdeš o rozepsané údaje.
+
+v1.6 (2026-12-13)
 - Panorama Mapy.com: v tabulce atributů je náhled z ulice natočený na budovu.
 - Po kliknutí na náhled se otevře panorama, ve kterém se dá rozhlížet a přecházet na sousední snímky. Je vidět datum snímku.
 - „Uložit pohled“ si zapamatuje vybraný výřez pro náhled a synchronizuje se.
@@ -250,7 +254,7 @@ v1.0 (2026-12-12)
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
 <script>
 {
-const APP_VER='1.6', LS='mzb_data_v1', LSS='mzb_sync_v1', GFILE='mapa_zamereni.json';
+const APP_VER='1.7', LS='mzb_data_v1', LSS='mzb_sync_v1', GFILE='mapa_zamereni.json';
 const COLORS=['#ff7a1a','#3ea6ff','#3ecf8e','#c77dff','#ffd23f','#ff5d8f','#2ec4b6','#a0a0a0','#8ac926','#f15bb5'];
 const DEF_TYPES=['Rodinný dům','Bytový dům','Administrativní budova','Průmyslová hala','Zemědělská stavba','Občanská vybavenost','Jiné'];
 const KROVAK='+proj=krovak +lat_0=49.5 +lon_0=24.83333333333333 +alpha=30.28813972222222 +k=0.9999 +x_0=0 +y_0=0 +ellps=bessel +towgs84=570.8,85.7,462.8,4.998,1.587,5.261,3.56 +units=m +no_defs';
@@ -273,7 +277,7 @@ function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){}}
 function changed(){saveLocal();renderAll();queuePush()}
 
 /* ---------- map ---------- */
-const map=L.map('map',{zoomControl:true}).setView([49.8,15.5],8);
+const map=L.map('map',{zoomControl:true,closePopupOnClick:false}).setView([49.8,15.5],8);
 let MK='';try{MK=localStorage.getItem('mzb_mapy_key')||''}catch(e){}
 const r2=window.devicePixelRatio>1?'256@2x':'256';
 const mapy=(set,ts)=>L.tileLayer('https://api.mapy.com/v1/maptiles/'+set+'/'+(ts||r2)+'/{z}/{x}/{y}?apikey='+encodeURIComponent(MK),{maxZoom:21,maxNativeZoom:19,minZoom:3,attribution:'<a href="https://api.mapy.com/copyright" target="_blank" rel="noopener">© Seznam.cz a.s. a další</a>'});
@@ -491,7 +495,12 @@ function pickAddr(x){
 }
 $('addBtn').onclick=()=>setMode(mode==='add'?null:'add');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMode(null);closeModal()}});
+/* tažení začaté v bublině nebo na ovládacím prvku a puštěné nad mapou není kliknutí do mapy */
+let downInUi=false;
+$('map').addEventListener('pointerdown',e=>{downInUi=!!e.target.closest('.leaflet-popup,.leaflet-control')},true);
 map.on('click',e=>{
+ if(downInUi){downInUi=false;return}
+ if(!mode)map.closePopup();
  if(mode==='add'){setMode(null);openForm(null,e.latlng)}
  else if(mode==='move'&&moving){moving.lat=e.latlng.lat;moving.lng=e.latlng.lng;moving.pano=null;moving.updated=Date.now();const id=moving.id;setMode(null);changed();setTimeout(()=>markers[id]?.openPopup(),50)}
 });
@@ -635,7 +644,12 @@ $('imFile').onchange=async e=>{
 
 /* ---------- changelog ---------- */
 $('verBtn').onclick=()=>$('mLog').classList.add('open');$('logClose').onclick=closeModal;
-document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal()}));
+/* zavření kliknutím vedle okna: jen když stisk i puštění tlačítka proběhly mimo okno; formulář a panorama se takhle nezavírají vůbec */
+document.querySelectorAll('.modal').forEach(m=>{
+ let downOut=false;
+ m.addEventListener('pointerdown',e=>{downOut=e.target===m});
+ m.addEventListener('click',e=>{const ok=downOut&&e.target===m;downOut=false;if(ok&&m.id==='mLog')closeModal()});
+});
 
 /* ---------- start ---------- */
 renderAll();
